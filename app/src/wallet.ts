@@ -10,7 +10,7 @@ let initialized = false;
 
 function ensureInit(): void {
   if (initialized) return;
-  // defaultModules() includes Freighter plus every wallet that needs no extra setup.
+  // defaultModules() includes Varial (formerly Freighter) plus every wallet that needs no extra setup.
   StellarWalletsKit.init({ modules: defaultModules(), network: Networks.TESTNET });
   initialized = true;
 }

@@ -20,8 +20,8 @@ npm run dev      # http://localhost:5173
 npm run build    # type-check + production build into dist/
 ```
 
-You need a Stellar wallet on **Testnet** (Freighter or any wallet the Stellar Wallets Kit
-lists). Fund the account with testnet XLM from Friendbot. Test USDC comes from the faucet
+You need a Stellar wallet on **Testnet** (Varial, formerly Freighter, or any wallet the
+Stellar Wallets Kit lists). Fund the account with testnet XLM from Friendbot. Test USDC comes from the faucet
 card (10,000 TUSDC and 1,000 TBOND per claim, once an hour), the Admin tab's Mint button, or
 `testnet/demo.sh fund <G...> <amount>`. A classic-asset token needs a trustline first; when the
 USDC token is a classic asset (its `name()` reads `CODE:ISSUER`), the app shows an
