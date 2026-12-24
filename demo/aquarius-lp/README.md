@@ -4,7 +4,8 @@ The strategy runs behind DeFindex vaults on Stellar testnet, on pools created th
 testnet router**, with **Reflector's live testnet feed** for prices. Two users deposit XLM and TUSDC,
 the keeper swaps and provides liquidity, others trade in the pools, the fees are split, and the users
 leave through the cooldown. A third market, with a price feed we control, shows what happens when
-things go wrong. Every transaction is in [`run-log.md`](run-log.md) with a stellar.expert link.
+things go wrong. Every scenario transaction is in [`run-log.md`](run-log.md) with a stellar.expert link. The
+figures below are from that run; the live numbers keep moving.
 
 dApp: https://the-strategists-demo.vercel.app/#aquarius
 
@@ -52,7 +53,12 @@ and USDT.
 | Bob leaves with half his shares | **1,515.05** ([ee39fc96…](https://stellar.expert/explorer/testnet/tx/ee39fc96eba42e569fb8acfa83d0ccb6840464bdbab023f3633157c290e397a5)) | **199.67** ([a68e13af…](https://stellar.expert/explorer/testnet/tx/a68e13afe5f0ba37c2483a563e2222240506716a99ab484d9f8da218277731bd)) |
 
 Early exits fail in both places: in the vault with error 142 (the strategy refused the recipient) and
-in the exit contract with error 4 (cooldown active).
+in the exit contract with error 4 (cooldown active). Refusals here and below were simulated against the live
+contracts, so they appear in the log without a transaction.
+
+Bob did better than Alice partly because she left first. The strategy holds back a fixed exit cost from whoever
+leaves (1.5% in the XLM market, 0.3% in the TUSDC one), and what the exit did not use, 5.90 XLM and 16.23 TUSDC,
+stayed with Bob. That is most of Alice's XLM loss.
 
 **Where the money is** at the end of the scenario, with liquidity at the feed price:
 
@@ -65,9 +71,9 @@ in the exit contract with error 4 (cooldown active).
 | Still in the strategy | 1,524.4424632 | 205.1204921 |
 | **Total** | **8,071.8763939** | **995.4827529** |
 | Trading fees counted by the strategy | 79.7242732 | 2.4669140 |
-| Entry and exit costs, and price moves | -7.8478793 | -6.9841611 |
+| Entry and exit costs, and price moves (the remainder) | -7.8478793 | -6.9841611 |
 
-Reading it: the TUSDC pool was traded hard, 27 round trips of 40,000, far more than a real pool of
+Reading it: we traded the TUSDC pool hard ourselves, 27 round trips of 40,000, far more than a real pool of
 that size sees, so that fees would show within minutes. The XLM market shows the other side: a few
 minutes of fees do not pay the cost of getting in and out, and XLM's price moved meanwhile. Expected
 returns on real volumes are in the [economic design](../../docs/strategies/aquarius-lp/economic-design.md).
@@ -78,7 +84,7 @@ Alice deposits 6,000 TUSDC and Bob 5,000; 10,000 goes into the pool.
 
 | Event | What happened |
 |---|---|
-| The keeper invests 5,000 at once | Refused: it would lose more than 2% (error 454). Four steps of 2,500 pass. |
+| The keeper invests 5,000 at once | Refused: the swap would pay more than 2% under the feed price (error 454). Four steps of 2,500 pass. |
 | Someone sells 30,000 TUSDC into the pool ([2e6b40eb…](https://stellar.expert/explorer/testnet/tx/2e6b40eb753f3c5d4dee3454d43433bb70d36d2949e2fd26ce3a2d19901966d9)) | The reported value goes from 10,775.91 to 10,777.54: only the fee that swap paid. The keeper cannot trade until the price is back (error 422). |
 | TVOL falls 10% ([6efb022b…](https://stellar.expert/explorer/testnet/tx/6efb022be3c79bef930c149ec56ba5a2ca66b06bdadf17522f4bba36d56ca197)) | The liquidity goes from 9,926.34 to 9,418.89, down 5.1%, as the formula predicts. The fee counter ignores the fall: it rises 1.84, from the trades that brought the pool back. |
 | The provider removes 90% of its liquidity ([6396f499…](https://stellar.expert/explorer/testnet/tx/6396f499f13053f534525c4a7430f4ecab180188548b0b70440c832f779c951d)) | The reported value does not change. Adding liquidity is refused (pool share cap, error 411), and so is leaving all at once at a bad price (error 454). Once liquidity returns, the keeper takes out a quarter ([7d68fcec…](https://stellar.expert/explorer/testnet/tx/7d68fcec44799927e21c16f7fa5b2fcd3ed2bec8cfe0c5af77671cce70f529aa)). |

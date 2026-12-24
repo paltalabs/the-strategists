@@ -20,25 +20,27 @@ time, so no return in this document counts on them.
 
 ## 2. Expected returns today
 
-Fee and AQUA yields as published by the API, per year, for providers.
+Yields per year, for providers, in the main XLM and stablecoin pools. The API publishes a fee yield without saying
+what period it covers; the next column is what that day's volume alone would pay.
 
-| Pool | Type, fee | Liquidity | Volume, 24 h | Fee yield | AQUA yield |
-|---|---|---|---|---|---|
-| XLM / USDC | constant product, 0.1% | $1,641,521 | $99,536 | **1.63%** | 0.15% |
-| XLM / yXLM | stable, 0.1% | $686,870 | $1,313 | 0.45% | 0.04% |
-| XLM / SolvBTC | constant product, 0.1% | $4,925,579 | $79,312 | 0.36% | 0.17% |
-| XLM / AQUA | constant product, 0.3% | $906,548 | $913 | 0.15% | 0.18% |
-| USDC / yUSDC | stable, 0.01% | $643,791 | $9,221 | 0.05% | 0.11% |
-| USDGLO / USDC | stable, 0.1% | $425,455 | $10 | 0.02% | 0 |
-| PYUSD / USDC | stable, 0.1% | $8,029,744 | $287 | 0.01% | 0.06% |
-| USDT0 / USDC | stable, 0.01% | $2,898,983 | $2,250 | 0.003% | 0.03% |
+| Pool | Type, fee | Liquidity | Volume, 24 h | Fee yield, API | Fee yield, from 24 h volume | AQUA yield |
+|---|---|---|---|---|---|---|
+| XLM / USDC | constant product, 0.1% | $1,641,521 | $99,536 | **1.63%** | 1.11% | 0.15% |
+| XLM / yXLM | stable, 0.1% | $686,870 | $1,313 | 0.45% | 0.03% | 0.04% |
+| XLM / SolvBTC | constant product, 0.1% | $4,925,579 | $79,312 | 0.36% | 0.29% | 0.17% |
+| XLM / AQUA | constant product, 0.3% | $906,548 | $913 | 0.15% | 0.06% | 0.18% |
+| AQUA / USDC | constant product, 0.3% | $359,851 | $3,919 | 1.04% | 0.60% | 0.73% |
+| USDC / yUSDC | stable, 0.01% | $643,791 | $9,221 | 0.05% | 0.03% | 0.11% |
+| USDGLO / USDC | stable, 0.1% | $425,455 | $10 | 0.02% | 0.0004% | 0 |
+| PYUSD / USDC | stable, 0.1% | $8,029,744 | $287 | 0.01% | 0.0007% | 0.06% |
+| USDT0 / USDC | stable, 0.01% | $2,898,983 | $2,250 | 0.003% | 0.001% | 0.03% |
 
 The honest reading: **stable pools on Aquarius earn almost nothing in fees today.** They are deep
-and hardly traded. Only XLM/USDC pays a fee yield worth the work, and it carries impermanent loss.
+and hardly traded. Only XLM/USDC pays a fee yield worth the work, between 1.1% and 1.6%, and it carries impermanent loss.
 More of the trading now happens in concentrated pools (XLM/USDC concentrated: $337,763 in 24 hours
-on $3,296,216, fee yield 2.91%), which this strategy does not support.
+on $3,296,216, fee yield 2.91% per the API), which this strategy does not support.
 
-The arithmetic behind any row is: `yearly fees to providers = daily volume * 365 * fee * 50% / liquidity`.
+The second yield column is: `yearly fees to providers = daily volume * 365 * fee * 50% / liquidity`.
 A pool with a 0.1% fee needs a daily volume of about 5.5% of its liquidity to pay 1% a year.
 
 ## 3. Impermanent loss
@@ -79,7 +81,8 @@ half plus the price impact. For a pool at the feed price:
 Most of the impact comes back if arbitrage restores the price between steps, so the keeper invests
 in steps instead of all at once.
 
-How long until fees have paid the way in and out, at the yields above, for a deposit small enough
+How long until fees have paid the way in and out, at the API's yields (longer at that day's volume: 33 days for
+XLM/USDC, years for XLM/yXLM), for a deposit small enough
 that only the fee matters:
 
 | Pool | Round trip | Fee yield | Days to break even |
@@ -110,6 +113,7 @@ A pool qualifies when all of these hold:
 | 3 | USDC / yUSDC, stable | Low cost, very low yield. Needs a yUSDC feed (the Reflector DEX feed has one) and more volume. |
 | 4 | PYUSD / USDC, USDT0 / USDC, stable | Safe and deep, but fees do not pay the round trip. Watch the volume. |
 | no | XLM / AQUA, XLM / SolvBTC | Two volatile tokens and a fee yield under 0.4%. |
+| no | AQUA / USDC | Small, and its 0.3% fee takes over 100 days to earn back. |
 
 Treating yXLM as always worth one XLM would remove the need for a feed, and would also hide a broken
 peg from every depositor. The strategy does not do it.
