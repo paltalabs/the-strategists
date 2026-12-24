@@ -116,6 +116,7 @@ fn price_limits_can_only_be_tightened() {
     let refused = Err(Ok(E::InvalidArgument));
     for bad in [
         Risk { max_slippage_bps: r.max_slippage_bps + 1, ..r.clone() },
+        Risk { max_slippage_bps: f.p().get_fee_fraction() + 29, ..r.clone() },
         Risk { max_deviation_bps: r.max_deviation_bps + 1, ..r.clone() },
         Risk { exit_cost_bps: r.exit_cost_bps - 1, ..r.clone() },
         Risk { exit_cost_bps: r.exit_cost_bps + 1, ..r.clone() },
@@ -124,7 +125,7 @@ fn price_limits_can_only_be_tightened() {
     ] {
         assert_eq!(f.s().try_set_risk(&bad), refused);
     }
-    let tighter = Risk { max_invested: 1, max_pool_share_bps: 5_000, max_slippage_bps: 10, max_deviation_bps: 10, ..r.clone() };
+    let tighter = Risk { max_invested: 1, max_pool_share_bps: 5_000, max_slippage_bps: 60, max_deviation_bps: 10, ..r.clone() };
     f.s().set_risk(&tighter);
     assert_eq!(f.s().risk(), tighter);
     assert_eq!(f.s().try_set_risk(&r), refused);
@@ -171,6 +172,7 @@ fn a_wrong_deployment_stores_nothing() {
     assert!(!deploy(&f.asset, &f.pool, Oracle { max_age: 3_601, ..oracle.clone() }, r()));
     assert!(!deploy(&f.asset, &f.pool, Oracle { pair: Asset::Stellar(f.reward.clone()), ..oracle.clone() }, r()), "no price");
     assert!(!deploy(&f.asset, &f.pool, oracle.clone(), Risk { max_slippage_bps: 501, ..r() }));
+    assert!(!deploy(&f.asset, &f.pool, oracle.clone(), Risk { max_slippage_bps: f.p().get_fee_fraction() + 29, ..r() }));
     assert!(!deploy(&f.asset, &f.pool, oracle.clone(), Risk { max_deviation_bps: 501, ..r() }));
     assert!(!deploy(&f.asset, &f.pool, oracle.clone(), Risk { exit_cost_bps: 501, ..r() }));
     assert!(!deploy(&f.asset, &f.pool, oracle.clone(), Risk { exit_cost_bps: 9, ..r() }), "below the pool fee");

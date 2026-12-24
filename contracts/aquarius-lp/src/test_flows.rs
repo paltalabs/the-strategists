@@ -133,18 +133,56 @@ fn a_full_exit_always_delivers_the_reported_balance() {
 fn exits_never_take_from_whoever_stays() {
     for kind in BOTH {
         let f = setup_with(kind, wide_risk());
-        let (a, b) = (f.direct(20_000 * ONE), f.direct(20_000 * ONE));
-        f.s().deposit(&(20_000 * ONE), &a);
-        f.s().deposit(&(20_000 * ONE), &b);
-        f.s().invest(&(40_000 * ONE));
-        for amount in [1, 3, 999, 12_345_678, 5_000 * ONE] {
-            let stays = f.s().balance(&b);
-            f.s().withdraw(&amount, &a, &a);
-            assert!(f.s().balance(&b) >= stays, "{kind:?} {amount}");
+        let (a, b) = (f.user(20_000 * ONE), f.user(20_000 * ONE));
+        f.user_deposit(&a, 20_000 * ONE);
+        f.user_deposit(&b, 20_000 * ONE);
+        for _ in 0..4 {
+            f.allocate(10_000 * ONE);
         }
-        let stays = f.s().balance(&b);
-        f.s().withdraw(&f.s().balance(&a), &a, &a);
-        assert!(f.s().balance(&b) >= stays);
+        // What one of b's shares is worth, with 12 decimals.
+        let per_share = || f.s().balance(&f.vault) * 1_000_000_000_000 / f.v().total_supply();
+        for shares in [1_000, 12_345_678, 5_000 * ONE, f.bal(&f.vault, &a) - 5_000 * ONE - 12_346_678] {
+            let stays = per_share();
+            f.g().request(&f.vault, &a, &shares);
+            f.pass(DAY);
+            f.g().claim(&f.vault, &a, &0);
+            assert!(per_share() >= stays, "{kind:?} {shares}");
+        }
+        assert_eq!(f.bal(&f.vault, &a), 0);
+    }
+}
+
+#[test]
+fn a_second_vault_waits_until_the_first_has_left() {
+    let f = setup(Kind::Stable);
+    let (a, b) = (f.direct(100 * ONE), f.direct(100 * ONE));
+    f.s().deposit(&(100 * ONE), &a);
+    assert_eq!(f.s().try_deposit(&ONE, &b), Err(Ok(E::NotAuthorized)));
+    f.s().withdraw(&(100 * ONE), &a, &a);
+    f.s().deposit(&(100 * ONE), &b);
+    assert_eq!(f.s().try_deposit(&ONE, &a), Err(Ok(E::NotAuthorized)));
+}
+
+#[test]
+fn a_full_exit_tolerates_an_ordinary_gap_between_pool_and_oracle() {
+    // The deployment limits of the XLM market: 2% slippage, 1.5% held back for the exit.
+    let risk = Risk { max_slippage_bps: 200, max_deviation_bps: 200, exit_cost_bps: 150, ..default_risk() };
+    // The pair token is worth `gap` bps more at the oracle than the pool pays for it.
+    for (gap, leaves) in [(0, true), (50, true), (100, true), (300, false)] {
+        let f = setup_with(Kind::Volatile, risk.clone());
+        let v = f.direct(10_000 * ONE);
+        f.s().deposit(&(10_000 * ONE), &v);
+        f.s().invest(&(10_000 * ONE));
+        f.arbitrage();
+        let price = f.f().lastprice(&sep_40_oracle::Asset::Stellar(f.pair.clone())).unwrap().price;
+        f.set_pair_price(price * (10_000 + gap) / 10_000);
+        let all = f.s().balance(&v);
+        assert_eq!(f.s().try_withdraw(&all, &v, &v).is_ok(), leaves, "gap {gap}");
+        // Refused, not lost: it works again once the pool has caught up.
+        if !leaves {
+            f.arbitrage();
+            f.s().withdraw(&f.s().balance(&v), &v, &v);
+        }
     }
 }
 
@@ -170,14 +208,15 @@ fn dust_withdrawals_work_and_leave_no_unusable_position() {
 #[test]
 fn a_new_deposit_does_not_dilute_earlier_fees() {
     let f = setup_with(Kind::Volatile, wide_risk());
-    let (a, b) = (f.direct(50_000 * ONE), f.direct(50_000 * ONE));
+    let a = f.direct(100_000 * ONE);
     f.s().deposit(&(50_000 * ONE), &a);
     f.s().invest(&(50_000 * ONE));
     f.volume(50_000 * ONE, 10);
     let earned = f.s().balance(&a);
-    f.s().deposit(&(50_000 * ONE), &b);
-    assert!(close(f.s().balance(&a), earned, 1));
-    assert!(close(f.s().balance(&b), 50_000 * ONE, 1));
+    let fees = f.s().report().fees;
+    f.s().deposit(&(50_000 * ONE), &a);
+    assert!(close(f.s().balance(&a), earned + 50_000 * ONE, 1));
+    assert_eq!(f.s().report().fees, fees);
 }
 
 #[test]

@@ -8,7 +8,9 @@
 //! Three rules hold everywhere:
 //! - The position is valued from the pool invariant and a live oracle price, never from the
 //!   pool's current price. A price that cannot be read fails the call.
-//! - The keeper decides when to trade, never at what price or to whom.
+//! - The keeper decides when to trade, never to whom, and every trade of principal is checked
+//!   against the oracle. Reward tokens have no price feed: the keeper sets the least their sale
+//!   may return, so a bad keeper can waste unsold rewards but not principal.
 //! - Money leaves to the vault, or to the exit cooldown contract on a user's exit. Nowhere else.
 use defindex_strategy_core::{event, DeFindexStrategyTrait, StrategyError};
 use sep_40_oracle::PriceFeedClient;
@@ -26,7 +28,7 @@ mod pool;
 mod storage;
 
 use constants::*;
-use math::{assets_for_shares, less_bps, shares_for_deposit, shares_for_withdraw};
+use math::{assets_for_shares, less_bps, pair_to_asset, shares_for_deposit, shares_for_withdraw};
 use storage::{Config, Oracle, PoolKind, RewardRoute, Risk, Roles, Totals, VaultPosition};
 
 /// The strategy's books at the current ledger, all amounts in underlying units.
@@ -133,8 +135,9 @@ fn positive(amount: i128) -> Result<(), StrategyError> {
     Ok(())
 }
 
-fn valid_risk(risk: &Risk) -> bool {
+fn valid_risk(risk: &Risk, pool_fee_bps: u32) -> bool {
     risk.max_invested > 0
+        && risk.max_slippage_bps >= pool_fee_bps.saturating_add(MIN_SLIPPAGE_ROOM_BPS)
         && risk.max_pool_share_bps <= MAX_POOL_SHARE_BPS
         && risk.max_slippage_bps <= MAX_SLIPPAGE_BPS
         && risk.max_deviation_bps <= MAX_DEVIATION_BPS
@@ -187,8 +190,9 @@ impl DeFindexStrategyTrait for AquariusLpStrategy {
         assert!(PriceFeedClient::new(&e, &oracle.feed).decimals() <= MAX_ORACLE_DECIMALS, "too many oracle decimals");
         oracle::pair_price(&e, &oracle).expect("oracle has no live price");
 
-        assert!(valid_risk(&risk), "risk parameters out of range");
-        assert!(risk.exit_cost_bps >= client.get_fee_fraction(), "exit cost below the pool fee");
+        let pool_fee = client.get_fee_fraction();
+        assert!(valid_risk(&risk, pool_fee), "risk parameters out of range");
+        assert!(risk.exit_cost_bps >= pool_fee, "exit cost below the pool fee");
 
         if let Some(route) = &reward {
             assert!(route.token != asset && route.token != pair, "reward token must not be a pool token");
@@ -214,7 +218,9 @@ impl DeFindexStrategyTrait for AquariusLpStrategy {
     }
 
     /// Takes exactly `amount` and keeps it idle until the keeper invests it, so a deposit never
-    /// trades and never reports a loss. Allowlisted vaults only. Returns the vault's new balance.
+    /// trades and never reports a loss. Allowlisted vaults only, and one at a time: entry costs are
+    /// shared by all shares, so a second vault could pass its costs on to the first. Returns the
+    /// vault's new balance.
     fn deposit(e: Env, amount: i128, from: Address) -> Result<i128, StrategyError> {
         storage::bump(&e);
         positive(amount)?;
@@ -223,6 +229,10 @@ impl DeFindexStrategyTrait for AquariusLpStrategy {
             return Err(StrategyError::NotAuthorized);
         }
         let (config, risk, mut totals) = (storage::config(&e)?, storage::risk(&e)?, storage::totals(&e)?);
+        let mut position = storage::position(&e, &from);
+        if totals.shares != position.shares {
+            return Err(StrategyError::NotAuthorized);
+        }
         let before = books(&e, &config, &risk, &totals)?;
         accrue_fees(&e, &mut totals, &before);
 
@@ -231,7 +241,6 @@ impl DeFindexStrategyTrait for AquariusLpStrategy {
         if minted <= 0 {
             return Err(StrategyError::InvalidSharesMinted);
         }
-        let mut position = storage::position(&e, &from);
         position.shares += minted;
         position.principal += amount;
         totals.shares += minted;
@@ -270,8 +279,9 @@ impl DeFindexStrategyTrait for AquariusLpStrategy {
                 return Err(StrategyError::InsufficientBalance);
             }
             // Vaults do ask for a single unit. A redemption that small is all rounding, so the
-            // least redeemed is a tenth of a token, and no position smaller than that is left.
-            let dust = config.unit / 10;
+            // least redeemed is a tenth of a token (more when the pair token is so expensive that
+            // this is only a few of its units), and no position smaller than that is left.
+            let dust = (config.unit / 10).max(pair_to_asset(&e, 2 * MIN_PAIR_UNITS, before.price));
             let mut lp = totals.lp.fixed_mul_ceil(&e, &missing.max(dust), &net).min(totals.lp);
             if before.lp_value.fixed_mul_floor(&e, &(totals.lp - lp), &totals.lp) < dust {
                 lp = totals.lp;
@@ -473,7 +483,8 @@ impl AquariusLpStrategy {
     pub fn set_risk(e: Env, risk: Risk) -> Result<(), StrategyError> {
         admin(&e)?;
         let old = storage::risk(&e)?;
-        if !valid_risk(&risk)
+        let pool_fee = abi::PoolClient::new(&e, &storage::config(&e)?.pool).get_fee_fraction();
+        if !valid_risk(&risk, pool_fee)
             || risk.max_slippage_bps > old.max_slippage_bps
             || risk.max_deviation_bps > old.max_deviation_bps
             || risk.exit_cost_bps != old.exit_cost_bps

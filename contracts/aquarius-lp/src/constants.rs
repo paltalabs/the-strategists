@@ -11,12 +11,18 @@ pub const BPS: i128 = 10_000;
 
 /// Hard caps on the risk parameters. No role can go past them.
 pub const MAX_SLIPPAGE_BPS: u32 = 500;
+/// The slippage limit must leave at least this much room above the pool fee: a tighter one would
+/// refuse every exit, and it can never be raised again.
+pub const MIN_SLIPPAGE_ROOM_BPS: u32 = 30;
 pub const MAX_DEVIATION_BPS: u32 = 500;
 pub const MAX_EXIT_COST_BPS: u32 = 500;
 pub const MAX_POOL_SHARE_BPS: u32 = 5_000;
 
 /// Longest price age a deployment may accept.
 pub const MAX_PRICE_AGE: u64 = 3_600;
+
+/// Fewest raw units of the pair token worth selling: below this, rounding dominates the price.
+pub const MIN_PAIR_UNITS: i128 = 1_000;
 
 /// Token and oracle decimals accepted by the constructor.
 pub const MAX_TOKEN_DECIMALS: u32 = 9;

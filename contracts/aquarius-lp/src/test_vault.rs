@@ -53,6 +53,17 @@ fn a_user_cannot_leave_before_the_cooldown_by_any_route() {
 }
 
 #[test]
+fn money_idle_in_the_vault_is_paid_without_a_cooldown() {
+    // A property of the vault, stated in the docs: the cooldown covers the strategy's money.
+    let f = setup(Kind::Stable);
+    two_users(&f);
+    let c = f.user(1_000 * ONE);
+    let shares = f.user_deposit(&c, 1_000 * ONE);
+    f.v().withdraw(&(shares * 99 / 100), &vec![&f.e, 0], &c);
+    assert!(f.bal(&f.asset, &c) > 980 * ONE);
+}
+
+#[test]
 fn one_users_deposit_does_not_restart_anyone_elses_cooldown() {
     let f = setup(Kind::Stable);
     let (a, _) = two_users(&f);

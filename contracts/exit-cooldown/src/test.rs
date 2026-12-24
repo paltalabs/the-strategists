@@ -106,6 +106,20 @@ fn adding_to_a_request_restarts_the_wait() {
 }
 
 #[test]
+fn a_request_expires_and_can_be_made_again_without_new_shares() {
+    let f = setup(0);
+    f.g().request(&f.vault, &f.user, &600);
+    f.at(DAY + CLAIM_WINDOW + 1);
+    assert_eq!(f.g().try_claim(&f.vault, &f.user, &0), Err(Ok(ExitError::Expired)));
+    assert_eq!(f.g().request(&f.vault, &f.user, &0), 1_000 + 2 * DAY + CLAIM_WINDOW + 1);
+    assert_eq!((f.shares(&f.user), f.shares(&f.gate)), (400, 600));
+    assert_eq!(f.g().try_claim(&f.vault, &f.user, &0), Err(Ok(ExitError::CooldownActive)));
+    // The last second of the window still works.
+    f.at(2 * DAY + 2 * CLAIM_WINDOW + 1);
+    assert_eq!(f.g().claim(&f.vault, &f.user, &600), 600);
+}
+
+#[test]
 fn cancel_returns_the_shares_at_any_time() {
     let f = setup(0);
     f.g().request(&f.vault, &f.user, &1_000);

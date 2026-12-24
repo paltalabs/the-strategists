@@ -36,8 +36,10 @@ fn swapping_in_the_pool_cannot_move_the_balance() {
 fn a_sandwich_around_deposit_and_withdraw_loses_money() {
     for kind in [Kind::Volatile, Kind::Stable] {
         for sell_asset in [true, false] {
-            let (f, _) = invested(kind, 50_000 * ONE);
-            let attacker = f.direct(200_000 * ONE);
+            let f = setup_with(kind, wide_risk());
+            let (owner, attacker) = (f.user(50_000 * ONE), f.user(200_000 * ONE));
+            f.user_deposit(&owner, 50_000 * ONE);
+            f.allocate(50_000 * ONE);
             let swapper = Address::generate(&f.e);
             let (token, amount) = match (kind, sell_asset) {
                 (_, true) => (f.asset.clone(), 300_000 * ONE),
@@ -48,10 +50,15 @@ fn a_sandwich_around_deposit_and_withdraw_loses_money() {
             let i = f.idx(&token);
             // Push the pool, deposit, push it back, leave.
             let out = f.p().swap(&swapper, &i, &(1 - i), &(amount as u128), &0);
-            f.s().deposit(&(200_000 * ONE), &attacker);
+            f.user_deposit(&attacker, 200_000 * ONE);
             f.p().swap(&swapper, &(1 - i), &i, &out, &0);
-            f.s().withdraw(&f.s().balance(&attacker), &attacker, &attacker);
-            let deposit_gain = f.bal(&f.asset, &attacker) - 200_000 * ONE;
+            // The vault pays from its idle funds. A sliver may need the strategy: leave it out.
+            let shares = f.bal(&f.vault, &attacker);
+            let kept = shares / 1_000;
+            f.v().withdraw(&(shares - kept), &vec![&f.e, 0], &attacker);
+            let total = f.s().balance(&f.vault) + f.bal(&f.asset, &f.vault);
+            let kept_value = kept * total / f.v().total_supply();
+            let deposit_gain = f.bal(&f.asset, &attacker) + kept_value - 200_000 * ONE;
             let swap_loss = amount - f.bal(&token, &swapper);
             let swap_loss = if token == f.pair && kind == Kind::Volatile { swap_loss * 8 } else { swap_loss };
             assert!(deposit_gain < swap_loss, "{kind:?} gained {deposit_gain}, paid {swap_loss}");
@@ -81,12 +88,11 @@ fn the_keeper_cannot_trade_against_a_pushed_pool() {
 #[test]
 fn a_wrong_feed_that_disagrees_with_the_pool_stops_trading() {
     let (f, v) = invested(Kind::Volatile, 10_000 * ONE);
-    let u = f.direct(10_000 * ONE);
-    f.s().deposit(&(10_000 * ONE), &u);
+    mint(&f.e, &f.asset, &v, 10_000 * ONE);
+    f.s().deposit(&(10_000 * ONE), &v);
     f.set_pair_price(E14 * 103 / 100);
     assert_eq!(f.s().try_invest(&(10_000 * ONE)), Err(Ok(E::ExternalError)));
     assert_eq!(f.s().try_divest(&1_000), Err(Ok(E::ExternalError)));
-    let _ = v;
 }
 
 #[test]
@@ -102,7 +108,7 @@ fn a_dead_or_stale_feed_fails_every_priced_call() {
         }
         let err = Err(Ok(E::ExternalError));
         assert_eq!(f.s().try_balance(&v), err, "case {kill}");
-        assert_eq!(f.s().try_deposit(&ONE, &u), err);
+        assert_eq!(f.s().try_deposit(&ONE, &v), err);
         assert_eq!(f.s().try_withdraw(&ONE, &v, &v), err);
         assert_eq!(f.s().try_harvest(&f.keeper, &None), Err(Ok(E::ExternalError)));
         assert_eq!(f.s().try_divest(&1), err);
@@ -134,14 +140,14 @@ fn emergency_unwind_is_only_for_a_dead_feed() {
 #[test]
 fn the_first_depositor_cannot_inflate_the_share_price() {
     let f = setup(Kind::Stable);
-    let (attacker, victim) = (f.direct(100_000 * ONE), f.direct(10_000 * ONE));
-    f.s().deposit(&1, &attacker);
+    let (attacker, v) = (f.user(50_000 * ONE), f.direct(20_000 * ONE));
+    f.s().deposit(&1, &v);
     TokenClient::new(&f.e, &f.asset).transfer(&attacker, &f.strategy, &(50_000 * ONE));
-    f.s().deposit(&(10_000 * ONE), &victim);
-    let victim_has = f.s().balance(&victim);
-    assert!(victim_has >= 10_000 * ONE * 99 / 100, "{victim_has}");
-    let back = f.s().balance(&attacker);
-    assert!(back < 50_000 * ONE, "attacker recovers {back}");
+    // The next deposit still mints shares worth what was paid in.
+    let before = f.s().balance(&v);
+    f.s().deposit(&(10_000 * ONE), &v);
+    let added = f.s().balance(&v) - before;
+    assert!(added >= 10_000 * ONE * 99 / 100, "{added}");
 }
 
 #[test]

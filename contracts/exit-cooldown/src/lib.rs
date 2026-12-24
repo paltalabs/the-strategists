@@ -6,8 +6,13 @@
 //! keep earning, and keep bearing losses, until the claim. Because the shares themselves are
 //! held here, moving them between accounts cannot shorten the wait.
 //!
-//! The strategy pays user exits only to this contract, so a user cannot go around it. Transfers
-//! back to the vault (rebalance, rescue, fee distribution) are not user exits and never wait.
+//! A matured request stays open for `CLAIM_WINDOW`; after that the user asks again. Otherwise a
+//! request made once would be a standing right to leave instantly.
+//!
+//! What the cooldown covers: money that has to come out of the strategy, which pays user exits
+//! only to this contract. Transfers back to the vault (rebalance, rescue, fee distribution) are
+//! not user exits and never wait. Money a vault holds idle never entered the strategy, and the
+//! vault pays it out directly.
 //!
 //! There is no admin, no fee and no upgrade. `cancel` returns the shares at any time.
 
@@ -18,6 +23,9 @@ use soroban_sdk::{
 
 /// Longest cooldown a deployment may set: 7 days.
 pub const MAX_COOLDOWN: u64 = 604_800;
+
+/// How long a request can be claimed after it unlocks: 1 day.
+pub const CLAIM_WINDOW: u64 = 86_400;
 
 const DAY_LEDGERS: u32 = 17_280;
 const TTL_BUMP: u32 = 60 * DAY_LEDGERS;
@@ -40,6 +48,7 @@ pub enum ExitError {
     CooldownActive = 4,
     BelowMinimum = 5,
     Overflow = 6,
+    Expired = 7,
 }
 
 #[contracttype]
@@ -47,7 +56,7 @@ pub enum ExitError {
 pub struct ExitRequest {
     /// Vault shares held here for the user.
     pub shares: i128,
-    /// Ledger time from which `claim` works.
+    /// Ledger time from which `claim` works, for `CLAIM_WINDOW` seconds.
     pub unlock_at: u64,
 }
 
@@ -103,20 +112,23 @@ impl ExitCooldown {
     }
 
     /// Takes `shares` of `vault` from `user` and starts the wait. Adding to an open request
-    /// restarts the wait for all of it. Returns the unlock time.
+    /// restarts the wait for all of it, and so does asking again with `shares` = 0.
+    /// Returns the unlock time.
     pub fn request(e: Env, vault: Address, user: Address, shares: i128) -> Result<u64, ExitError> {
         user.require_auth();
         bump(&e);
-        if shares <= 0 {
-            return Err(ExitError::InvalidAmount);
-        }
         let key = DataKey::Exit(vault.clone(), user.clone());
         let held = e.storage().persistent().get::<_, ExitRequest>(&key).map_or(0, |r| r.shares);
+        if shares < 0 || (shares == 0 && held == 0) {
+            return Err(ExitError::InvalidAmount);
+        }
         let total = held.checked_add(shares).ok_or(ExitError::Overflow)?;
         let unlock_at = e.ledger().timestamp().checked_add(cooldown(&e)).ok_or(ExitError::Overflow)?;
         e.storage().persistent().set(&key, &ExitRequest { shares: total, unlock_at });
         e.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_BUMP);
-        TokenClient::new(&e, &vault).transfer(&user, e.current_contract_address(), &shares);
+        if shares > 0 {
+            TokenClient::new(&e, &vault).transfer(&user, e.current_contract_address(), &shares);
+        }
         ExitRequested { vault, user, shares, unlock_at }.publish(&e);
         Ok(unlock_at)
     }
@@ -142,6 +154,9 @@ impl ExitCooldown {
         let request = take(&e, &vault, &user)?;
         if e.ledger().timestamp() < request.unlock_at {
             return Err(ExitError::CooldownActive);
+        }
+        if e.ledger().timestamp() - request.unlock_at > CLAIM_WINDOW {
+            return Err(ExitError::Expired);
         }
         let this = e.current_contract_address();
         let asset = TokenClient::new(&e, &e.storage().instance().get::<_, Address>(&DataKey::Asset).unwrap());
