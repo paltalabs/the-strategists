@@ -10,20 +10,32 @@ import {
 } from './data';
 import { errorMessage, shortAddress } from './format';
 import { AdminPanel } from './AdminPanel';
+import { AquariusDashboard } from './aquarius/AquariusDashboard';
 import { FaucetCard } from './FaucetCard';
 import { PositionCard } from './PositionCard';
 import { StrategyCard } from './StrategyCard';
 import { VaultCard } from './VaultCard';
 import { connectWallet, disconnectWallet } from './wallet';
 
-const TITLE = 'The Strategists · RWA Yield-Sharing (Testnet)';
+type StrategyId = 'rwa' | 'aquarius';
 
-function Header(props: { address: string | null; onConnect: () => void; onDisconnect: () => void }) {
+const STRATEGIES: ReadonlyArray<{ id: StrategyId; label: string; about: string }> = [
+  { id: 'rwa', label: 'RWA Yield-Sharing', about: 'A vault on Stellar that earns from one tokenized real-world-asset strategy.' },
+  { id: 'aquarius', label: 'Aquarius Liquidity', about: 'Vaults on Stellar that earn swap fees by providing liquidity on Aquarius.' },
+];
+
+/** The strategy lives in the URL (`#aquarius`), so a link can open it directly. */
+function strategyFromHash(): StrategyId {
+  return window.location.hash === '#aquarius' ? 'aquarius' : 'rwa';
+}
+
+function Header(props: { strategy: StrategyId; address: string | null; onConnect: () => void; onDisconnect: () => void }) {
+  const current = STRATEGIES.find((s) => s.id === props.strategy)!;
   return (
     <header className="top">
       <div>
-        <h1>{TITLE}</h1>
-        <p className="muted">A vault on Stellar that earns from one tokenized real-world-asset strategy.</p>
+        <h1>The Strategists · {current.label} (Testnet)</h1>
+        <p className="muted">{current.about}</p>
       </div>
       <div className="top-actions">
         <span className="badge badge-net">Testnet</span>
@@ -176,6 +188,12 @@ function Dashboard(props: { contracts: Contracts; address: string | null }) {
 export default function App() {
   const [address, setAddress] = useState<string | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
+  const [strategy, setStrategy] = useState<StrategyId>(strategyFromHash);
+  useEffect(() => {
+    const onHash = (): void => setStrategy(strategyFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   async function connect(): Promise<void> {
     setWalletError(null);
@@ -193,9 +211,22 @@ export default function App() {
 
   return (
     <main className="page">
-      <Header address={address} onConnect={() => void connect()} onDisconnect={() => void disconnect()} />
+      <Header strategy={strategy} address={address} onConnect={() => void connect()} onDisconnect={() => void disconnect()} />
       {walletError && <p className="error">{walletError}</p>}
-      {CONTRACTS ? <Dashboard contracts={CONTRACTS} address={address} /> : <NotDeployed />}
+      <nav className="tabs strategies" aria-label="Strategy">
+        {STRATEGIES.map((s) => (
+          <a key={s.id} href={`#${s.id}`} aria-current={strategy === s.id ? 'page' : undefined} className={strategy === s.id ? 'on' : ''}>
+            {s.label}
+          </a>
+        ))}
+      </nav>
+      {strategy === 'aquarius' ? (
+        <AquariusDashboard address={address} />
+      ) : CONTRACTS ? (
+        <Dashboard contracts={CONTRACTS} address={address} />
+      ) : (
+        <NotDeployed />
+      )}
       <footer className="muted small">Stellar testnet · test funds only, no real value.</footer>
     </main>
   );

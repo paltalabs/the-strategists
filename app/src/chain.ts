@@ -4,6 +4,7 @@
 
 import { Asset, Keypair, Operation, TransactionBuilder, contract, rpc, xdr } from '@stellar/stellar-sdk';
 import { NETWORK_PASSPHRASE, RPC_URL } from './config';
+import { errorMessage } from './format';
 
 export const server = new rpc.Server(RPC_URL);
 // The SDK adds X-Client-Name / X-Client-Version to every RPC call. Some public RPCs
@@ -28,6 +29,21 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): 
     timer = setTimeout(() => reject(new TimeoutError(`${label} timed out after ${ms / 1000}s (testnet RPC slow or unreachable)`)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** The public testnet RPC drops simulations when it is busy ("preflight queue full"). */
+const isBusy = (err: unknown) => /queue full|retry later|status code 429/i.test(errorMessage(err));
+
+/** Runs a read again, up to 3 more times, while the RPC says it is busy. Never use it to send. */
+async function whenNotBusy<T>(read: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read();
+    } catch (err) {
+      if (attempt > 3 || !isBusy(err)) throw err;
+      await new Promise((done) => setTimeout(done, 1000 * attempt * (0.5 + Math.random())));
+    }
+  }
 }
 
 type AnyClient = contract.Client & Record<string, unknown>;
@@ -88,7 +104,7 @@ function unwrapResult(tx: contract.AssembledTransaction<unknown>): unknown {
 export async function simulate<T>(contractId: string, method: string, args?: Record<string, unknown>): Promise<T> {
   // A pending spec fetch stays cached, so a timeout here does not restart it next refresh.
   const client = await withTimeout(getClient(contractId), SPEC_TIMEOUT_MS, `Loading contract spec for ${method}`);
-  const tx = await withTimeout(methodOf(client, method).call(client, args), READ_TIMEOUT_MS, `Reading ${method}`);
+  const tx = await withTimeout(whenNotBusy(() => methodOf(client, method).call(client, args)), READ_TIMEOUT_MS, `Reading ${method}`);
   return unwrapResult(tx) as T;
 }
 
@@ -121,7 +137,8 @@ export async function invoke(
 ): Promise<string> {
   const readClient = await getClient(contractId);
   const client = new contract.Client(readClient.spec, { ...readClient.options, publicKey: source }) as AnyClient;
-  const tx = await methodOf(client, method).call(client, args);
+  // Only builds and simulates: nothing is sent yet, so it can be tried again.
+  const tx = await whenNotBusy(() => methodOf(client, method).call(client, args));
   // A failed simulation or an Err result means the call would revert: stop before the wallet.
   unwrapResult(tx);
   const signed = await sign(tx.toXdr());

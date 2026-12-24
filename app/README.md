@@ -1,6 +1,7 @@
-# The Strategists · RWA Yield-Sharing (Testnet)
+# The Strategists (Testnet)
 
-A small dApp for Stellar testnet. It shows a DeFindex vault that earns from one RWA yield
+A small dApp for Stellar testnet with one view per strategy: **RWA Yield-Sharing** (`#rwa`, the
+default) and **Aquarius Liquidity** (`#aquarius`, described at the end). The RWA view shows a DeFindex vault that earns from one RWA yield
 strategy, with the vault state, the strategy's pricing and holdings, and how gains are split.
 It has two tabs:
 
@@ -91,3 +92,16 @@ The rate is `price × 10^usdc_decimals × 10^12` (USD per whole RWA), so the UI 
 - `src/wallet.ts`: Stellar Wallets Kit setup (testnet) and signing
 - `src/data.ts`: loaders for the vault, strategy and position
 - `src/App.tsx`, `src/*Card.tsx`, `src/ui.tsx`: the page
+
+## Aquarius Liquidity view
+
+Code in `src/aquarius/`, addresses from `../testnet.aquarius-lp.json`. One tab per deposit asset, XLM
+and TUSDC. XLM comes from Friendbot and TUSDC from the faucet card of the RWA view.
+
+| Contract | Method | Use |
+|---|---|---|
+| Strategy | `report()`, `position(vault)`, `risk()`, `roles()` | value, principal, fees, emissions, limits |
+| Pool | `get_reserves()`, `get_tokens()`, `get_fee_fraction()`, `pool_type()`, `get_total_shares()` | pool card |
+| Vault | `deposit(..., invest=false)` | deposit (signed) |
+| Exit contract | `get_request(vault, user)`, `cooldown()` | open request and countdown |
+| Exit contract | `request`, `claim`, `cancel` | leaving in two steps (signed); a claim accepts at most 2% under the current value |

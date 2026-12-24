@@ -28,6 +28,9 @@ export interface Contracts {
   faucet: string | null;
 }
 
+/** What the vault card and its loader need, shared by both strategies. `usdc` is the deposit asset. */
+export type VaultContracts = Pick<Contracts, 'usdc' | 'strategy' | 'vault' | 'partner' | 'defindex_receiver'>;
+
 const REQUIRED_KEYS: ReadonlyArray<Exclude<keyof Contracts, 'token_admin' | 'faucet'>> = [
   'usdc',
   'rwa',
