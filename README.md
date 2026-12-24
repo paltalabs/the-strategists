@@ -9,14 +9,15 @@ at the vault level: the vault's fee configuration splits realized yield, and the
 is to make that yield measurable as growth of the vault's base asset.
 
 **Live testnet demo:** https://the-strategists-demo.vercel.app (claim test tokens, deposit,
-withdraw, watch the revenue split). Deployment and scenario: [`demo/rwa-yield-sharing`](demo/rwa-yield-sharing).
+withdraw, watch the revenue split). Deployments and scenarios:
+[`demo/rwa-yield-sharing`](demo/rwa-yield-sharing), [`demo/aquarius-lp`](demo/aquarius-lp).
 
 ## Strategies
 
 | Strategy | Path | Status |
 |---|---|---|
 | RWA Yield-Sharing (tokenized stablebonds: USTRY, USDY, deJTRSY, CETES) | [`contracts/stablebond-wrapper-strategy`](contracts/stablebond-wrapper-strategy) | Deployed on testnet, live demo |
-| XLM and stablecoin liquidity on Aquarius | `contracts/aquarius-lp` (planned) | Planned |
+| XLM and stablecoin liquidity on Aquarius | [`contracts/aquarius-lp`](contracts/aquarius-lp), [`contracts/exit-cooldown`](contracts/exit-cooldown) | Deployed on testnet, live demo |
 | Bridge liquidity on Allbridge | `contracts/allbridge-lp` (planned) | Planned |
 
 ## Layout
@@ -24,7 +25,8 @@ withdraw, watch the revenue split). Deployment and scenario: [`demo/rwa-yield-sh
 ```
 contracts/<strategy>/            Soroban contract, its tests and its operational scripts
 external-contracts/              vendored wasm fixtures for integration tests
-<network>.contracts.json         deployed addresses (written by the deploy scripts)
+testnet.contracts.json           RWA strategy addresses (written by the deploy scripts)
+testnet.aquarius-lp.json         Aquarius strategy addresses (written by the deploy scripts)
 demo/<strategy>/                 testnet scenario and its transaction log
 testnet/                         deploy, demo and keeper scripts, test token and faucet contracts
 app/                             testnet dApp to deposit, withdraw and inspect vaults

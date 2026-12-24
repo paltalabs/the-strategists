@@ -4,7 +4,7 @@
 
 import { scValToNative } from '@stellar/stellar-sdk';
 import { accountExists, hasTrustline, readInstanceKey, simulate } from './chain';
-import type { Contracts } from './config';
+import type { Contracts, VaultContracts } from './config';
 import { valueOfRwa } from './format';
 
 interface StrategyAllocation {
@@ -131,7 +131,7 @@ export function loadToken(id: string): Promise<TokenInfo> {
   return cached;
 }
 
-export async function loadVault(c: Contracts): Promise<VaultState> {
+export async function loadVault(c: VaultContracts): Promise<VaultState> {
   const [usdc, funds, fees, feeReceiver, totalSupply, strategyBalance] = await Promise.all([
     loadToken(c.usdc),
     simulate<CurrentAssetInvestmentAllocation[]>(c.vault, 'fetch_total_managed_funds'),
@@ -156,7 +156,7 @@ export async function loadVault(c: Contracts): Promise<VaultState> {
 }
 
 /** Simulates the vault's `report()` (it writes reports on-chain, so it is never sent). */
-export function simulateReport(c: Contracts): Promise<Report[]> {
+export function simulateReport(c: VaultContracts): Promise<Report[]> {
   return simulate<Report[]>(c.vault, 'report');
 }
 

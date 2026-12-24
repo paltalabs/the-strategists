@@ -24,6 +24,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aquarius_lp_strategy"
+version = "0.0.0"
+dependencies = [
+ "defindex-strategy-core",
+ "exit_cooldown",
+ "sep-40-oracle",
+ "soroban-fixed-point-math",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -598,6 +609,13 @@ name = "ethnum"
 version = "1.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40404c3f5f511ec4da6fe866ddf6a717c309fdbb69fbbad7b0f3edab8f2e835f"
+
+[[package]]
+name = "exit_cooldown"
+version = "0.0.0"
+dependencies = [
+ "soroban-sdk",
+]
 
 [[package]]
 name = "ff"

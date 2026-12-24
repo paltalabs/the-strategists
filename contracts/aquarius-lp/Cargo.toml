@@ -1,0 +1,19 @@
+[package]
+name = "aquarius_lp_strategy"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+defindex-strategy-core = { version = "0.3.0" }
+sep-40-oracle = { version = "1.4.0" }
+# 1.5.0+ required: 1.3.0/1.4.0 carry CVE-2026-24783 (signed fixed-point rounding bug)
+soroban-fixed-point-math = "1.5.0"
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+exit_cooldown = { path = "../exit-cooldown" }

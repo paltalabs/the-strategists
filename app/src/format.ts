@@ -58,6 +58,8 @@ export function shortAddress(address: string): string {
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
+  // The SDK rejects with the RPC's plain { code, message } object.
+  if (typeof err === 'object' && err !== null && 'message' in err && typeof err.message === 'string') return err.message;
   try {
     return JSON.stringify(err);
   } catch {

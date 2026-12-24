@@ -5,9 +5,9 @@ set -euo pipefail
 readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly ROOT="$(cd "$HERE/.." && pwd)"
 readonly EXT="$ROOT/external-contracts"
-readonly STATE="$ROOT/testnet.contracts.json"
+readonly STATE="${STATE:-$ROOT/testnet.contracts.json}"
 readonly NET="${NET:-testnet}"
-readonly LOG="$ROOT/demo/rwa-yield-sharing/run-log.md"
+readonly LOG="${LOG:-$ROOT/demo/rwa-yield-sharing/run-log.md}"
 
 # Identities in the local stellar CLI config (created with `stellar keys generate ts-<name> --fund`).
 readonly ADMIN_ID="${ADMIN_ID:-ts-admin}"       # strategy admin, vault manager and rebalance manager

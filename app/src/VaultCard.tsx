@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Contracts } from './config';
+import type { VaultContracts } from './config';
 import { simulateReport, type Report, type VaultState } from './data';
 import { errorMessage, formatUnits } from './format';
 import { AddressLink, Card, Row } from './ui';
@@ -44,7 +44,7 @@ function RevenueSplit(props: { vaultFeeBps: number; protocolRateBps: number }) {
   );
 }
 
-function ReportPreview(props: { contracts: Contracts; decimals: number }) {
+function ReportPreview(props: { contracts: VaultContracts; decimals: number }) {
   const [reports, setReports] = useState<Report[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,9 +81,9 @@ function ReportPreview(props: { contracts: Contracts; decimals: number }) {
   );
 }
 
-export function VaultCard(props: { contracts: Contracts; vault: VaultState | null; error: string | null }) {
+export function VaultCard(props: { contracts: VaultContracts; vault: VaultState | null; error: string | null }) {
   const v = props.vault;
-  const sym = v?.usdc.symbol ?? 'USDC';
+  const sym = v?.usdc.symbol === 'native' ? 'XLM' : (v?.usdc.symbol ?? 'USDC');
   const d = v?.usdc.decimals ?? 7;
   // Vault shares have 7 decimals (hardcoded in the vault); price is USDC per share.
   const sharePrice = v && v.totalSupply > 0n ? (v.totalManaged * 10_000_000n) / v.totalSupply : null;

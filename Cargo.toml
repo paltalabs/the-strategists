@@ -14,3 +14,7 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# Test speed only: contract wasm is built with the release profile above.
+[profile.test.package."*"]
+opt-level = 2
